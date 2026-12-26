@@ -566,11 +566,20 @@ export const cashStrategy: BacktestStrategy = strategyFunctionFromPlugin(cashStr
 export const buyAndHoldStrategy: BacktestStrategy = strategyFunctionFromPlugin(buyAndHoldStrategyPlugin());
 
 const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-const closesThrough = (history: BacktestBar[], index: number) => history.slice(0, index + 1).map(bar => Number(bar.close)).filter(value => Number.isFinite(value) && value > 0);
+function recentCloses(history: BacktestBar[], index: number, count: number) {
+  // Direct plugin evaluations can include invalid closes. Count valid prices,
+  // then restore chronological order for returns and floating-point sums.
+  const closes: number[] = [];
+  for (let i = Math.min(index, history.length - 1); i >= 0 && closes.length < count; i--) {
+    const close = Number(history[i]?.close);
+    if (Number.isFinite(close) && close > 0) closes.push(close);
+  }
+  return closes.reverse();
+}
 const highsBefore = (history: BacktestBar[], index: number, lookback: number) => history.slice(Math.max(0, index - lookback), index).map(bar => Number(bar.high ?? bar.close)).filter(value => Number.isFinite(value) && value > 0);
 const volumesBefore = (history: BacktestBar[], index: number, lookback: number) => history.slice(Math.max(0, index - lookback), index).map(bar => Number(bar.volume)).filter(value => Number.isFinite(value) && value > 0);
 const returnsThrough = (history: BacktestBar[], index: number, lookback: number) => {
-  const closes = closesThrough(history, index).slice(-(lookback + 1));
+  const closes = recentCloses(history, index, lookback + 1);
   const returns: number[] = [];
   for (let item = 1; item < closes.length; item++) returns.push(closes[item]! / closes[item - 1]! - 1);
   return returns;
@@ -695,10 +704,10 @@ export function movingAverageTrendPlugin(params: { fast?: number; slow?: number;
     id: "moving-average-trend",
     version: "strategy-plugin-v1",
     prepare: ({ history, index }) => {
-      const closes = closesThrough(history, index);
+      const closes = recentCloses(history, index, slow);
       return {
         fastAverage: closes.length >= fast ? average(closes.slice(-fast)) : null,
-        slowAverage: closes.length >= slow ? average(closes.slice(-slow)) : null,
+        slowAverage: closes.length >= slow ? average(closes) : null,
       };
     },
     features: ({ prepared }) => ({ fastAverage: prepared.fastAverage, slowAverage: prepared.slowAverage }),
@@ -1293,11 +1302,10 @@ export function meanReversionPlugin(params: { lookback?: number; entryZScore?: n
     id: "mean-reversion",
     version: "strategy-plugin-v1",
     prepare: ({ history, index }) => {
-      const closes = closesThrough(history, index);
-      const window = closes.slice(-lookback);
+      const window = recentCloses(history, index, lookback);
       const mean = window.length >= lookback ? average(window) : null;
       const deviation = window.length >= lookback ? stdev(window) : null;
-      const price = closes.at(-1) ?? null;
+      const price = window.at(-1) ?? null;
       return { price, mean, zScore: mean !== null && deviation && price !== null ? (price - mean) / deviation : null };
     },
     features: ({ prepared }) => ({ price: prepared.price, mean: prepared.mean, zScore: prepared.zScore }),

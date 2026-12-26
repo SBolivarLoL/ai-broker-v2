@@ -31,6 +31,16 @@ Run them with `bun test tests/strategies/model-evidence.test.ts`. Run the
 collector's `probe` separately to check real public bars and pinned inference
 without writing a forecast. Check actual collection with `report`.
 
+## Indicator lookbacks
+
+On 2026-12-25, Bun 1.2.15 passed all 23 tests in
+`bun test tests/strategies/strategy-backtest.test.ts`. The lookback regression
+exercises moving average, mean reversion and volatility filtering with missing
+valid prices inside the window. It rejects reads beyond the needed prefix
+or after the evaluation bar. The full `bun run check` passed 500 tests with
+97.74% function and 97.50% line coverage on the reviewed modules.
+The overlapping `bun run eval` suite passed 44 tests. These checks use fixtures.
+
 ## Current automated evidence
 
 Final integration used Bun 1.2.15 and `bun install --frozen-lockfile`. The checks
