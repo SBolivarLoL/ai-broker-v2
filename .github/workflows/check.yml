@@ -1,5 +1,17 @@
 name: check
-on: [push, pull_request]
+on:
+  # Test the proposed merge on PRs. Keep integration branches and tags
+  # covered even when a push has no associated PR.
+  pull_request:
+  push:
+    branches: [main, dev]
+    tags: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
