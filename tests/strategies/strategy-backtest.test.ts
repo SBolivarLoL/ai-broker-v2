@@ -678,3 +678,22 @@ test("strategy plugins expose deterministic prepare features decide risk orders 
     attribution: { windows: ["1h", "1d", "7d"], baselines: ["cash", "buy-and-hold"] },
   });
 });
+
+test("indicator lookbacks skip invalid closes without reading the whole prefix or future bars", () => {
+  const inputs = [
+    movingAverageTrendStrategy({ fast: 2, slow: 3 }),
+    meanReversionStrategy({ lookback: 3 }),
+    volatilityFilterStrategy({ lookback: 3 }),
+  ];
+  const history = [10, 20, 30, 40, 50, 60, NaN, -3, 70, 0, 80, 90].map((close, timestamp) => ({
+    timestamp,
+    get close() {
+      if (timestamp < 4 || timestamp > 10) throw new Error("read outside the necessary history");
+      return close;
+    },
+  }));
+  const valid = [50, 60, 70, 80].map((close, timestamp) => ({ close, timestamp }));
+  for (const strategy of inputs) {
+    expect(strategy(history, 10).features).toEqual(strategy(valid, 3).features);
+  }
+});
